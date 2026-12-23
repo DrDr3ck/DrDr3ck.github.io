@@ -68,12 +68,31 @@ body {
     margin: auto;
 }
 
+#decryptForm {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    margin: 16px;
+}
+
+#keyInput {
+    min-width: 180px;
+    padding: 8px;
+}
+
 #header {
     width: 100%;
     display: flex;
     /* This centers our sketch horizontally. */
     justify-content: center;
     user-select: none;
+}
+
+@media screen and (max-width: 600px) {
+    #decryptForm {
+        flex-wrap: wrap;
+    }
 }
 
 #canvas {

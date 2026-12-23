@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "encrypt": "node encrypt-data.js"
+  },
+  "dependencies": {
+    "cryptr": "6.4.0"
+  }
+}
