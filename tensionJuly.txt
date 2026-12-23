@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Suivi tension</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <style>
+      :root {
+        --bg-1: #f5f1e8;
+        --bg-2: #dce6ef;
+        --ink: #1c2230;
+        --muted: #556070;
+        --card: rgba(255, 255, 255, 0.78);
+        --line: rgba(28, 34, 48, 0.12);
+        --sys: #d64550;
+        --dia: #2f7a8e;
+        --pulse: #f08a24;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(
+            circle at 10% 20%,
+            rgba(214, 69, 80, 0.2) 0%,
+            transparent 30%
+          ),
+          radial-gradient(
+            circle at 90% 80%,
+            rgba(47, 122, 142, 0.22) 0%,
+            transparent 35%
+          ),
+          linear-gradient(135deg, var(--bg-1), var(--bg-2));
+        padding: 28px;
+      }
+
+      .layout {
+        max-width: 1080px;
+        margin: 0 auto;
+        display: grid;
+        gap: 18px;
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        box-shadow: 0 12px 35px rgba(25, 32, 46, 0.08);
+        backdrop-filter: blur(4px);
+        overflow: hidden;
+      }
+
+      .card h1,
+      .card h2 {
+        margin: 0;
+        padding: 18px 20px 8px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+      }
+
+      .fold {
+        border-bottom: 1px solid var(--line);
+      }
+
+      .fold summary {
+        list-style: none;
+        cursor: pointer;
+        position: relative;
+        margin: 0;
+        padding: 18px 52px 18px 20px;
+        font-weight: 700;
+        font-size: 1.2rem;
+        letter-spacing: 0.2px;
+      }
+
+      .summary-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .summary-title {
+        font-size: 1.2rem;
+      }
+
+      .summary-avg {
+        margin-top: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 0.86rem;
+        font-weight: 600;
+        color: var(--muted);
+      }
+
+      .avg-pill {
+        background: rgba(255, 255, 255, 0.62);
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 4px 10px;
+      }
+
+      .fold summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .fold summary::after {
+        content: "▾";
+        position: absolute;
+        right: 20px;
+        top: 22px;
+        transition: transform 0.2s ease;
+      }
+
+      .fold:not([open]) summary::after {
+        transform: rotate(-90deg);
+      }
+
+      .sub {
+        margin: 0;
+        padding: 0 20px 18px;
+        color: var(--muted);
+        font-size: 0.96rem;
+      }
+
+      .table-wrap {
+        width: 100%;
+        overflow-x: auto;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 560px;
+        font-size: 0.95rem;
+      }
+
+      thead th {
+        text-align: left;
+        padding: 12px 16px;
+        border-top: 1px solid var(--line);
+        border-bottom: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.55);
+        color: #273044;
+      }
+
+      tbody td {
+        padding: 11px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      tbody tr:hover {
+        background: rgba(255, 255, 255, 0.52);
+      }
+
+      .chart-zone {
+        padding: 8px 18px 20px;
+        height: 380px;
+      }
+
+      .plot-zone {
+        padding: 8px 18px 20px;
+        height: 430px;
+      }
+
+      .status {
+        padding: 8px 20px 20px;
+        color: #8f2d2d;
+        font-weight: 600;
+        display: none;
+      }
+
+      @media (max-width: 700px) {
+        body {
+          padding: 14px;
+        }
+
+        .chart-zone {
+          height: 320px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="layout">
+      <section class="card">
+        <details class="fold">
+          <summary>
+            <div class="summary-top">
+              <span class="summary-title"
+                >Mesures de tension: Irbésartan 150mg</span
+              >
+            </div>
+            <div class="summary-avg" id="summaryAvg">
+              <span class="avg-pill" id="avgSys">Systolique moy.: -</span>
+              <span class="avg-pill" id="avgDia">Diastolique moy.: -</span>
+              <span class="avg-pill" id="avgPul">Pulsion moy.: -</span>
+            </div>
+          </summary>
+          <p class="sub">Source: tension.txt</p>
+          <p id="status" class="status"></p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Date</th>
+                  <th>Systolique</th>
+                  <th>Diastolique</th>
+                  <th>Pulsion</th>
+                </tr>
+              </thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>Evolution</h2>
+        <p class="sub">Courbes des valeurs enregistrées</p>
+        <div class="chart-zone">
+          <canvas id="tensionChart"></canvas>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Distribution AM vs PM (Boxplot)</h2>
+        <p class="sub">
+          Comparaison statistique matin/soir pour systolique, diastolique et
+          pulsion
+        </p>
+        <div class="plot-zone" id="boxplotChart"></div>
+      </section>
+    </main>
+
+    <script>
+      const tableBody = document.getElementById("tableBody");
+      const status = document.getElementById("status");
+      const tableFold = document.querySelector(".fold");
+      const avgSys = document.getElementById("avgSys");
+      const avgDia = document.getElementById("avgDia");
+      const avgPul = document.getElementById("avgPul");
+
+      function parseData(rawText) {
+        return rawText
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => {
+            const [date, systolique, diastolique, pulsion] = line.split(";");
+            return {
+              date: (date || "").trim(),
+              systolique: Number(systolique),
+              diastolique: Number(diastolique),
+              pulsion: Number(pulsion),
+            };
+          })
+          .filter(
+            (row) =>
+              row.date &&
+              [row.systolique, row.diastolique, row.pulsion].every(
+                Number.isFinite,
+              ),
+          );
+      }
+
+      function fillTable(rows) {
+        tableBody.innerHTML = "";
+
+        rows.forEach((row, index) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+      	<td>${index + 1}</td>
+      	<td>${row.date}</td>
+      	<td>${row.systolique}</td>
+      	<td>${row.diastolique}</td>
+      	<td>${row.pulsion}</td>
+      `;
+          tableBody.appendChild(tr);
+        });
+      }
+
+      function updateSummaryAverages(rows) {
+        const total = rows.length;
+        const sums = rows.reduce(
+          (acc, row) => {
+            acc.systolique += row.systolique;
+            acc.diastolique += row.diastolique;
+            acc.pulsion += row.pulsion;
+            return acc;
+          },
+          { systolique: 0, diastolique: 0, pulsion: 0 },
+        );
+
+        const moySys = (sums.systolique / total).toFixed(1);
+        const moyDia = (sums.diastolique / total).toFixed(1);
+        const moyPul = (sums.pulsion / total).toFixed(1);
+
+        avgSys.textContent = `Systolique moy.: ${moySys}`;
+        avgDia.textContent = `Diastolique moy.: ${moyDia}`;
+        avgPul.textContent = `Pulsion moy.: ${moyPul}`;
+      }
+
+      function extraireJour(dateLabel) {
+        return String(dateLabel).split(":")[0].trim();
+      }
+
+      function isAfternoon(dateLabel) {
+        const suffix = String(dateLabel).split(":")[1] || "";
+        return suffix.trim().toUpperCase() === "PM";
+      }
+
+      function getDayPeriod(dateLabel) {
+        return isAfternoon(dateLabel) ? "PM" : "AM";
+      }
+
+      function buildPointStyles(rows) {
+        return rows.map((row) => (isAfternoon(row.date) ? "rect" : "circle"));
+      }
+
+      function buildPointRadii(rows) {
+        return rows.map((row) => (isAfternoon(row.date) ? 5 : 4));
+      }
+
+      function buildPointHoverRadii(rows) {
+        return rows.map((row) => (isAfternoon(row.date) ? 7 : 6));
+      }
+
+      function buildDailyAverages(rows) {
+        const parJour = {};
+
+        rows.forEach((row) => {
+          const jour = extraireJour(row.date);
+          if (!parJour[jour]) {
+            parJour[jour] = {
+              count: 0,
+              systolique: 0,
+              diastolique: 0,
+              pulsion: 0,
+            };
+          }
+
+          parJour[jour].count += 1;
+          parJour[jour].systolique += row.systolique;
+          parJour[jour].diastolique += row.diastolique;
+          parJour[jour].pulsion += row.pulsion;
+        });
+
+        return rows.map((row) => {
+          const jour = extraireJour(row.date);
+          const stats = parJour[jour];
+          return {
+            systolique: Number((stats.systolique / stats.count).toFixed(1)),
+            diastolique: Number((stats.diastolique / stats.count).toFixed(1)),
+            pulsion: Number((stats.pulsion / stats.count).toFixed(1)),
+          };
+        });
+      }
+
+      function buildRollingAverageByDay(rows, key, windowSize = 7) {
+        const dailyStats = {};
+        const dayOrder = [];
+
+        rows.forEach((row) => {
+          const day = extraireJour(row.date);
+          if (!dailyStats[day]) {
+            dailyStats[day] = { sum: 0, count: 0 };
+            dayOrder.push(day);
+          }
+
+          dailyStats[day].sum += row[key];
+          dailyStats[day].count += 1;
+        });
+
+        const dailyAverages = dayOrder.map(
+          (day) => dailyStats[day].sum / dailyStats[day].count,
+        );
+        const rollingByDay = {};
+
+        dayOrder.forEach((day, index) => {
+          const start = Math.max(0, index - windowSize + 1);
+          const windowValues = dailyAverages.slice(start, index + 1);
+          const windowSum = windowValues.reduce((acc, value) => acc + value, 0);
+          rollingByDay[day] = Number(
+            (windowSum / windowValues.length).toFixed(1),
+          );
+        });
+
+        return rows.map((row) => rollingByDay[extraireJour(row.date)]);
+      }
+
+      function buildOneMarkerPerPeriodRadii(rows) {
+        const lastIndexByPeriod = {};
+
+        rows.forEach((row, index) => {
+          const periodKey = row.date;
+          lastIndexByPeriod[periodKey] = index;
+        });
+
+        return rows.map((row, index) => {
+          const periodKey = row.date;
+          return lastIndexByPeriod[periodKey] === index ? 4 : 0;
+        });
+      }
+
+      function buildOneMarkerPerPeriodHoverRadii(rows) {
+        const lastIndexByPeriod = {};
+
+        rows.forEach((row, index) => {
+          const periodKey = row.date;
+          lastIndexByPeriod[periodKey] = index;
+        });
+
+        return rows.map((row, index) => {
+          const periodKey = row.date;
+          return lastIndexByPeriod[periodKey] === index ? 6 : 0;
+        });
+      }
+
+      function drawChart(rows) {
+        const labels = rows.map((row, i) => `${i + 1} - ${row.date}`);
+        const dailyAverages = buildDailyAverages(rows);
+        const pointStyles = buildPointStyles(rows);
+        const pointRadii = buildPointRadii(rows);
+        const pointHoverRadii = buildPointHoverRadii(rows);
+        const avgPointRadii = buildOneMarkerPerPeriodRadii(rows);
+        const avgPointHoverRadii = buildOneMarkerPerPeriodHoverRadii(rows);
+        const periods = rows.map((row) => getDayPeriod(row.date));
+        const trend7Sys = buildRollingAverageByDay(rows, "systolique", 7);
+        const trend7Dia = buildRollingAverageByDay(rows, "diastolique", 7);
+        const trend7Pul = buildRollingAverageByDay(rows, "pulsion", 7);
+
+        const dayPeriodBackgroundPlugin = {
+          id: "dayPeriodBackground",
+          beforeDatasetsDraw(chart) {
+            const { ctx, chartArea, scales } = chart;
+            if (!chartArea || !scales.x) {
+              return;
+            }
+
+            const xScale = scales.x;
+            const count = labels.length;
+            if (count === 0) {
+              return;
+            }
+
+            ctx.save();
+            for (let i = 0; i < count; i += 1) {
+              const center = xScale.getPixelForValue(i);
+              const prevCenter = i > 0 ? xScale.getPixelForValue(i - 1) : null;
+              const nextCenter =
+                i < count - 1 ? xScale.getPixelForValue(i + 1) : null;
+
+              const left =
+                prevCenter === null
+                  ? chartArea.left
+                  : (prevCenter + center) / 2;
+              const right =
+                nextCenter === null
+                  ? chartArea.right
+                  : (center + nextCenter) / 2;
+
+              ctx.fillStyle =
+                periods[i] === "PM"
+                  ? "rgba(214, 69, 80, 0.32)"
+                  : "rgba(47, 122, 142, 0.32)";
+              ctx.fillRect(
+                left,
+                chartArea.top,
+                right - left,
+                chartArea.bottom - chartArea.top,
+              );
+            }
+            ctx.restore();
+          },
+        };
+
+        new Chart(document.getElementById("tensionChart"), {
+          type: "line",
+          plugins: [dayPeriodBackgroundPlugin],
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "Systolique",
+                data: rows.map((r) => r.systolique),
+                borderColor: "#d64550",
+                backgroundColor: "rgba(214, 69, 80, 0.12)",
+                pointStyle: pointStyles,
+                pointRadius: pointRadii,
+                pointHoverRadius: pointHoverRadii,
+                tension: 0.25,
+              },
+              {
+                label: "Moyenne/jour Systolique",
+                data: dailyAverages.map((r) => r.systolique),
+                borderColor: "#d64550",
+                borderDash: [8, 6],
+                pointStyle: "circle",
+                pointRadius: avgPointRadii,
+                pointHoverRadius: avgPointHoverRadii,
+                tension: 0.15,
+              },
+              {
+                label: "Tendance 7j Systolique",
+                data: trend7Sys,
+                borderColor: "#912f36",
+                borderWidth: 2.5,
+                pointRadius: 0,
+                hidden: true,
+                tension: 0.2,
+              },
+              {
+                label: "Diastolique",
+                data: rows.map((r) => r.diastolique),
+                borderColor: "#2f7a8e",
+                backgroundColor: "rgba(47, 122, 142, 0.12)",
+                pointStyle: pointStyles,
+                pointRadius: pointRadii,
+                pointHoverRadius: pointHoverRadii,
+                tension: 0.25,
+              },
+              {
+                label: "Moyenne/jour Diastolique",
+                data: dailyAverages.map((r) => r.diastolique),
+                borderColor: "#2f7a8e",
+                borderDash: [8, 6],
+                pointStyle: "circle",
+                pointRadius: avgPointRadii,
+                pointHoverRadius: avgPointHoverRadii,
+                tension: 0.15,
+              },
+              {
+                label: "Tendance 7j Diastolique",
+                data: trend7Dia,
+                borderColor: "#1f5361",
+                borderWidth: 2.5,
+                pointRadius: 0,
+                hidden: true,
+                tension: 0.2,
+              },
+              {
+                label: "Pulsion",
+                data: rows.map((r) => r.pulsion),
+                borderColor: "#f08a24",
+                backgroundColor: "rgba(240, 138, 36, 0.12)",
+                pointStyle: pointStyles,
+                pointRadius: pointRadii,
+                pointHoverRadius: pointHoverRadii,
+                tension: 0.25,
+              },
+              {
+                label: "Moyenne/jour Pulsion",
+                data: dailyAverages.map((r) => r.pulsion),
+                borderColor: "#f08a24",
+                borderDash: [8, 6],
+                pointStyle: "circle",
+                pointRadius: avgPointRadii,
+                pointHoverRadius: avgPointHoverRadii,
+                tension: 0.15,
+              },
+              {
+                label: "Tendance 7j Pulsion",
+                data: trend7Pul,
+                borderColor: "#9e5a17",
+                borderWidth: 2.5,
+                pointRadius: 0,
+                hidden: true,
+                tension: 0.2,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: {
+              duration: 900,
+            },
+            plugins: {
+              legend: {
+                position: "top",
+              },
+            },
+            scales: {
+              x: {
+                grid: {
+                  color: "rgba(28, 34, 48, 0.08)",
+                },
+              },
+              y: {
+                beginAtZero: false,
+                grid: {
+                  color: "rgba(28, 34, 48, 0.08)",
+                },
+              },
+            },
+          },
+        });
+      }
+
+      function drawBoxplot(rows) {
+        const sysAM = rows
+          .filter((row) => !isAfternoon(row.date))
+          .map((row) => row.systolique);
+        const sysPM = rows
+          .filter((row) => isAfternoon(row.date))
+          .map((row) => row.systolique);
+
+        const diaAM = rows
+          .filter((row) => !isAfternoon(row.date))
+          .map((row) => row.diastolique);
+        const diaPM = rows
+          .filter((row) => isAfternoon(row.date))
+          .map((row) => row.diastolique);
+
+        const pulAM = rows
+          .filter((row) => !isAfternoon(row.date))
+          .map((row) => row.pulsion);
+        const pulPM = rows
+          .filter((row) => isAfternoon(row.date))
+          .map((row) => row.pulsion);
+
+        const traces = [
+          {
+            y: sysAM,
+            name: "Systolique AM",
+            type: "box",
+            marker: { color: "rgba(47, 122, 142, 0.9)" },
+            line: { color: "rgba(47, 122, 142, 1)" },
+            boxpoints: "outliers",
+            legendgroup: "AM",
+          },
+          {
+            y: sysPM,
+            name: "Systolique PM",
+            type: "box",
+            marker: { color: "rgba(214, 69, 80, 0.9)" },
+            line: { color: "rgba(214, 69, 80, 1)" },
+            boxpoints: "outliers",
+            legendgroup: "PM",
+          },
+          {
+            y: diaAM,
+            name: "Diastolique AM",
+            type: "box",
+            marker: { color: "rgba(47, 122, 142, 0.9)" },
+            line: { color: "rgba(47, 122, 142, 1)" },
+            boxpoints: "outliers",
+            legendgroup: "AM",
+          },
+          {
+            y: diaPM,
+            name: "Diastolique PM",
+            type: "box",
+            marker: { color: "rgba(214, 69, 80, 0.9)" },
+            line: { color: "rgba(214, 69, 80, 1)" },
+            boxpoints: "outliers",
+            legendgroup: "PM",
+          },
+          {
+            y: pulAM,
+            name: "Pulsion AM",
+            type: "box",
+            marker: { color: "rgba(47, 122, 142, 0.9)" },
+            line: { color: "rgba(47, 122, 142, 1)" },
+            boxpoints: "outliers",
+            legendgroup: "AM",
+          },
+          {
+            y: pulPM,
+            name: "Pulsion PM",
+            type: "box",
+            marker: { color: "rgba(214, 69, 80, 0.9)" },
+            line: { color: "rgba(214, 69, 80, 1)" },
+            boxpoints: "outliers",
+            legendgroup: "PM",
+          },
+        ];
+
+        const layout = {
+          boxmode: "group",
+          margin: { l: 54, r: 20, t: 10, b: 80 },
+          paper_bgcolor: "rgba(0,0,0,0)",
+          plot_bgcolor: "rgba(255,255,255,0.42)",
+          yaxis: {
+            title: "Valeur",
+            zeroline: false,
+            gridcolor: "rgba(28, 34, 48, 0.08)",
+          },
+          xaxis: {
+            tickangle: -20,
+          },
+          legend: {
+            orientation: "h",
+            y: 1.12,
+            x: 0,
+          },
+        };
+
+        const config = {
+          responsive: true,
+          displayModeBar: false,
+        };
+
+        Plotly.newPlot("boxplotChart", traces, layout, config);
+      }
+
+      async function loadAndRender() {
+        try {
+          /*
+            const response = await fetch("tension.txt");
+            if (!response.ok) {
+              throw new Error(`Erreur HTTP ${response.status}`);
+            }
+
+            const text = await response.text();
+            */
+          const text = `2026-07-03:AM;133;89;77
+2026-07-03:AM;124;81;74
+2026-07-04:AM;132;87;88
+2026-07-04:AM;124;82;83`;
+          const rows = parseData(text);
+
+          if (rows.length === 0) {
+            status.style.display = "block";
+            status.textContent =
+              "Aucune donnée valide trouvée dans tension.txt.";
+            tableFold.setAttribute("open", "");
+            return;
+          }
+
+          updateSummaryAverages(rows);
+          fillTable(rows);
+          drawChart(rows);
+          drawBoxplot(rows);
+        } catch (error) {
+          status.style.display = "block";
+          status.textContent =
+            "Impossible de charger tension.txt. Ouvrez la page via un serveur local (ex: python -m http.server).";
+          tableFold.setAttribute("open", "");
+        }
+      }
+
+      loadAndRender();
+    </script>
+  </body>
+</html>
